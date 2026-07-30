@@ -1,0 +1,371 @@
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cloze handwriting — prototype</title>
+<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+<style>
+  :root{
+    --paper:#FDFBF6;
+    --ink:#16161A;
+    --grid:#6E8F72;
+    --grid-soft:#6E8F7233;
+    --seal:#B33A32;
+    --muted:#7B756A;
+    --rule:#DFD8C8;
+    --cjk: "Songti SC","Song ti SC","SimSun","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;
+    --ui: ui-sans-serif,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--ui);
+    -webkit-font-smoothing:antialiased;
+    padding:20px 16px 48px;
+    max-width:560px;
+    margin:0 auto;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;align-items:baseline;justify-content:space-between;
+    padding-bottom:12px;border-bottom:1px solid var(--rule);margin-bottom:26px;
+  }
+  .brand{
+    font-family:var(--cjk);font-size:19px;letter-spacing:.14em;
+  }
+  .counter{
+    font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* ---------- sentence card ---------- */
+  .gloss{
+    font-size:14px;color:var(--muted);margin-bottom:20px;line-height:1.5;
+  }
+  .sentence{
+    display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:22px;
+  }
+  .cell{
+    display:flex;flex-direction:column;align-items:center;gap:5px;
+  }
+  .cell .py{
+    font-size:11px;color:var(--muted);letter-spacing:.02em;height:14px;line-height:14px;
+  }
+  .cell .glyph{
+    font-family:var(--cjk);font-size:38px;line-height:1;
+    width:46px;height:46px;display:flex;align-items:center;justify-content:center;
+  }
+  /* the 田字格 practice box — the one thing borrowed straight from a Chinese exercise book */
+  .cell.blank .glyph{
+    border:1px solid var(--grid);
+    background:
+      linear-gradient(to right,transparent calc(50% - .5px),var(--grid-soft) calc(50% - .5px),var(--grid-soft) calc(50% + .5px),transparent calc(50% + .5px)),
+      linear-gradient(to bottom,transparent calc(50% - .5px),var(--grid-soft) calc(50% - .5px),var(--grid-soft) calc(50% + .5px),transparent calc(50% + .5px));
+    cursor:pointer;
+    transition:background-color .15s ease;
+  }
+  .cell.blank .glyph:active{background-color:#6E8F721A}
+  .cell.blank.done .glyph{
+    border-color:transparent;background:none;cursor:default;
+    animation:settle .35s ease-out;
+  }
+  @keyframes settle{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+
+  .pinyin-line{
+    font-size:14px;color:var(--muted);letter-spacing:.03em;line-height:1.6;
+    padding-top:16px;border-top:1px solid var(--rule);
+  }
+
+  /* ---------- completion ---------- */
+  .done-row{
+    display:flex;align-items:center;gap:16px;margin-top:30px;
+    opacity:0;pointer-events:none;transition:opacity .3s ease .15s;
+  }
+  .done-row.show{opacity:1;pointer-events:auto}
+  .seal{
+    width:52px;height:52px;flex:none;border:2.5px solid var(--seal);border-radius:3px;
+    color:var(--seal);font-family:var(--cjk);font-size:17px;
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    line-height:1.05;letter-spacing:.02em;
+    animation:stamp .4s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes stamp{0%{opacity:0;transform:scale(1.5) rotate(-8deg)}100%{opacity:1;transform:scale(1) rotate(-4deg)}}
+  button{
+    font-family:var(--ui);font-size:14px;letter-spacing:.02em;
+    background:var(--ink);color:var(--paper);border:none;border-radius:2px;
+    padding:12px 22px;cursor:pointer;
+  }
+  button.ghost{background:none;color:var(--muted);padding:12px 4px;text-decoration:underline;text-underline-offset:3px}
+  button:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+
+  /* ---------- writing pad ---------- */
+  .pad-backdrop{
+    position:fixed;inset:0;background:#16161ACC;display:none;
+    align-items:flex-end;justify-content:center;z-index:10;
+  }
+  .pad-backdrop.open{display:flex}
+  .pad{
+    background:var(--paper);width:100%;max-width:560px;
+    padding:22px 20px 26px;border-radius:6px 6px 0 0;
+    animation:rise .22s ease-out;
+  }
+  @keyframes rise{from{transform:translateY(28px)}to{transform:translateY(0)}}
+  .pad-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+  .pad-target{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+  .pad-py{font-family:var(--cjk);font-size:22px}
+  .tip{
+    font-size:13px;color:var(--muted);line-height:1.5;margin:10px 0 18px;
+    padding-left:11px;border-left:2px solid var(--grid);
+  }
+  .box-wrap{display:flex;justify-content:center;margin-bottom:18px}
+  .box{
+    position:relative;width:270px;height:270px;
+    border:1px solid var(--grid);touch-action:none;
+    background:
+      linear-gradient(to right,transparent calc(50% - .5px),var(--grid-soft) calc(50% - .5px),var(--grid-soft) calc(50% + .5px),transparent calc(50% + .5px)),
+      linear-gradient(to bottom,transparent calc(50% - .5px),var(--grid-soft) calc(50% - .5px),var(--grid-soft) calc(50% + .5px),transparent calc(50% + .5px));
+  }
+  .box > div{touch-action:none}
+  .pad-foot{display:flex;justify-content:space-between;align-items:center}
+  .status{font-size:13px;color:var(--muted);min-height:18px}
+  .status.warn{color:var(--seal)}
+
+  .fail{
+    border:1px solid var(--seal);padding:16px;font-size:14px;line-height:1.55;
+    color:var(--ink);margin-top:20px;display:none;
+  }
+  .fail.show{display:block}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header>
+  <div class="brand">写信</div>
+  <div class="counter" id="counter">—</div>
+</header>
+
+<main>
+  <p class="gloss" id="gloss"></p>
+  <div class="sentence" id="sentence"></div>
+  <div class="pinyin-line" id="pinyinLine"></div>
+
+  <div class="done-row" id="doneRow">
+    <div class="seal">写<br>完</div>
+    <button id="nextBtn">Next sentence</button>
+  </div>
+
+  <div class="fail" id="fail">
+    Couldn't load the stroke data. This prototype pulls character outlines from a public CDN,
+    so it needs an internet connection and an unblocked network.
+  </div>
+</main>
+
+<div class="pad-backdrop" id="backdrop">
+  <div class="pad">
+    <div class="pad-head">
+      <span class="pad-target">Write this character</span>
+      <span class="pad-py" id="padPy"></span>
+    </div>
+    <p class="tip" id="tip"></p>
+    <div class="box-wrap"><div class="box" id="box"></div></div>
+    <div class="pad-foot">
+      <span class="status" id="status"></span>
+      <button class="ghost" id="closeBtn">Skip</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   CONTENT
+   Each lesson is a sentence broken into characters. `blank:true` means
+   the learner writes it; everything else is printed for them. That's the
+   cloze idea — they get a real sentence long before they know every
+   character in it.
+------------------------------------------------------------------- */
+const LESSONS = [
+  { en: "I'm very busy today.", chars: [
+    {c:'我',p:'wǒ',blank:true},{c:'今',p:'jīn'},{c:'天',p:'tiān'},{c:'很',p:'hěn'},{c:'忙',p:'máng',blank:true}
+  ]},
+  { en: "Do you like drinking tea?", chars: [
+    {c:'你',p:'nǐ',blank:true},{c:'喜',p:'xǐ'},{c:'欢',p:'huan'},{c:'喝',p:'hē'},{c:'茶',p:'chá',blank:true},{c:'吗',p:'ma'}
+  ]},
+  { en: "Tomorrow I'm going to school.", chars: [
+    {c:'明',p:'míng'},{c:'天',p:'tiān'},{c:'我',p:'wǒ'},{c:'要',p:'yào'},{c:'去',p:'qù',blank:true},{c:'学',p:'xué',blank:true},{c:'校',p:'xiào'}
+  ]},
+  { en: "This dish is delicious.", chars: [
+    {c:'这',p:'zhè'},{c:'个',p:'ge'},{c:'菜',p:'cài'},{c:'很',p:'hěn'},{c:'好',p:'hǎo',blank:true},{c:'吃',p:'chī',blank:true}
+  ]},
+  { en: "He has two children.", chars: [
+    {c:'他',p:'tā',blank:true},{c:'有',p:'yǒu'},{c:'两',p:'liǎng'},{c:'个',p:'gè'},{c:'孩',p:'hái'},{c:'子',p:'zi',blank:true}
+  ]}
+];
+
+const TIPS = {
+  '我':'Start with the short slanting stroke at the top left — not the horizontal.',
+  '忙':'Heart radical (忄) first: left dot, right dot, then the long vertical.',
+  '你':'Person radical (亻) on the left comes first, top to bottom.',
+  '茶':'Grass radical (艹) across the top, then everything underneath.',
+  '去':'土 on top first, then 厶 below it.',
+  '学':'The small strokes on top, then the cover, then 子 last.',
+  '好':'女 on the left before 子 on the right — always left component first.',
+  '吃':'口 on the left first. Enclosures like 口 close their bottom stroke last.',
+  '他':'亻 first, then the right side top to bottom.',
+  '子':'The hook comes before the horizontal — that last stroke crosses everything.'
+};
+const FALLBACK_TIP = 'Top to bottom, left to right, horizontal before vertical.';
+
+/* ------------------------------------------------------------------
+   STATE
+------------------------------------------------------------------- */
+let lessonIndex = 0;
+let filled = new Set();   // indices of blanks completed in this sentence
+let writer = null;
+let activeIndex = null;
+
+const $ = id => document.getElementById(id);
+
+function currentLesson(){ return LESSONS[lessonIndex]; }
+
+function renderLesson(){
+  const lesson = currentLesson();
+  filled = new Set();
+
+  $('counter').textContent = `Sentence ${lessonIndex+1} / ${LESSONS.length}`;
+  $('gloss').textContent = lesson.en;
+  $('pinyinLine').textContent = lesson.chars.map(x => x.p).join(' ');
+
+  const wrap = $('sentence');
+  wrap.innerHTML = '';
+  lesson.chars.forEach((ch, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (ch.blank ? ' blank' : '');
+
+    const py = document.createElement('div');
+    py.className = 'py';
+    py.textContent = ch.blank ? ch.p : '';
+
+    const glyph = document.createElement('div');
+    glyph.className = 'glyph';
+    glyph.textContent = ch.blank ? '' : ch.c;
+
+    if (ch.blank){
+      glyph.setAttribute('role','button');
+      glyph.setAttribute('tabindex','0');
+      glyph.setAttribute('aria-label',`Write ${ch.p}`);
+      const open = () => { if(!filled.has(i)) openPad(i); };
+      glyph.addEventListener('click', open);
+      glyph.addEventListener('keydown', e => {
+        if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(); }
+      });
+    }
+
+    cell.appendChild(py);
+    cell.appendChild(glyph);
+    wrap.appendChild(cell);
+  });
+
+  $('doneRow').classList.remove('show');
+}
+
+function blanksInLesson(){
+  return currentLesson().chars.reduce((n,c) => n + (c.blank ? 1 : 0), 0);
+}
+
+function markFilled(i){
+  filled.add(i);
+  const cells = $('sentence').children;
+  const cell = cells[i];
+  cell.classList.add('done');
+  cell.querySelector('.glyph').textContent = currentLesson().chars[i].c;
+
+  if (filled.size === blanksInLesson()){
+    $('doneRow').classList.add('show');
+  }
+}
+
+/* ------------------------------------------------------------------
+   WRITING PAD
+------------------------------------------------------------------- */
+function openPad(i){
+  activeIndex = i;
+  const ch = currentLesson().chars[i];
+
+  $('padPy').textContent = ch.p;
+  $('tip').textContent = TIPS[ch.c] || FALLBACK_TIP;
+  $('status').textContent = '';
+  $('status').className = 'status';
+  $('backdrop').classList.add('open');
+
+  const box = $('box');
+  box.innerHTML = '';
+  const target = document.createElement('div');
+  box.appendChild(target);
+
+  if (typeof HanziWriter === 'undefined'){
+    $('fail').classList.add('show');
+    closePad();
+    return;
+  }
+
+  writer = HanziWriter.create(target, ch.c, {
+    width: 268,
+    height: 268,
+    padding: 14,
+    showCharacter: false,
+    showOutline: false,
+    showHintAfterMisses: 3,
+    strokeColor: '#16161A',
+    drawingColor: '#16161A',
+    drawingWidth: 22,
+    highlightColor: '#B33A32',
+    highlightOnComplete: false,
+    onLoadCharDataError: () => {
+      $('fail').classList.add('show');
+      closePad();
+    }
+  });
+
+  writer.quiz({
+    onMistake: (data) => {
+      const s = $('status');
+      s.className = 'status warn';
+      s.textContent = data.mistakesOnStroke >= 3
+        ? 'Watch the highlighted stroke.'
+        : 'Not quite — try that stroke again.';
+    },
+    onCorrectStroke: (data) => {
+      const s = $('status');
+      s.className = 'status';
+      s.textContent = `Stroke ${data.strokeNum + 1} of ${data.strokesRemaining + data.strokeNum + 1}`;
+    },
+    onComplete: () => {
+      $('status').className = 'status';
+      $('status').textContent = 'Done.';
+      setTimeout(() => { markFilled(activeIndex); closePad(); }, 420);
+    }
+  });
+}
+
+function closePad(){
+  $('backdrop').classList.remove('open');
+  if (writer){ try { writer.cancelQuiz(); } catch(e){} writer = null; }
+}
+
+/* ------------------------------------------------------------------
+   WIRING
+------------------------------------------------------------------- */
+$('closeBtn').addEventListener('click', closePad);
+$('backdrop').addEventListener('click', e => { if(e.target === $('backdrop')) closePad(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closePad(); });
+
+$('nextBtn').addEventListener('click', () => {
+  lessonIndex = (lessonIndex + 1) % LESSONS.length;
+  renderLesson();
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+renderLesson();
+window.addEventListener('load', () => {
+  if (typeof HanziWriter === 'undefined') $('fail').classList.add('show');
+});
+</script>
